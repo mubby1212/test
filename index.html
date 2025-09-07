@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tic Tac Toe — Single Player (Perfect AI)</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#06b6d4; --muted:#94a3b8; --win:#16a34a; --lose:#ef4444;
+      --glass: rgba(255,255,255,0.03);
+      --neum: rgba(255,255,255,0.02);
+      font-synthesis: none;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;
+      background: linear-gradient(180deg,#071024 0%, #081827 100%); color:#e6eef6; display:flex; align-items:center; justify-content:center; padding:28px;
+    }
+
+    .container{
+      width:min(820px,96vw); background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent); border-radius:18px; padding:22px; box-shadow: 0 10px 30px rgba(2,6,23,0.7);
+      display:grid; grid-template-columns: 1fr 360px; gap:18px; align-items:start;
+    }
+
+    header{grid-column:1/-1; display:flex; gap:12px; align-items:center;}
+    h1{font-size:20px; margin:0; font-weight:600}
+    p.lead{margin:0; color:var(--muted); font-size:13px}
+
+    /* Game board */
+    .board-wrap{background:var(--card); border-radius:12px; padding:20px; box-shadow: inset 0 -6px 18px rgba(2,6,23,0.6)}
+    .board{
+      width:clamp(260px,38vw,360px); aspect-ratio:1/1; display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:0 auto;
+    }
+    .cell{
+      background:var(--glass); border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:48px; font-weight:700; cursor:pointer; user-select:none;
+      transition:transform .12s ease, background .15s ease;
+      position:relative; box-shadow: 0 6px 18px rgba(2,6,23,0.45);
+    }
+    .cell:active{transform:scale(.98)}
+    .cell.disabled{cursor:not-allowed; opacity:.88}
+    .cell.mark-x{color:#fef3c7}
+    .cell.mark-o{color:#bae6fd}
+
+    /* line to show winning trio */
+    .win-line{position:absolute; inset:0; pointer-events:none}
+
+    /* controls */
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent); padding:18px; border-radius:12px}
+    .score{display:flex; gap:12px; margin-bottom:12px}
+    .badge{background:var(--neum); padding:10px 12px; border-radius:10px; font-weight:600; color:var(--muted); display:flex; gap:8px; align-items:center}
+    .controls{display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap}
+
+    .btn{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); border:1px solid rgba(255,255,255,0.04); padding:8px 12px; border-radius:10px; cursor:pointer; color:inherit; font-weight:600}
+    .btn.ghost{background:transparent}
+    .btn.primary{background:linear-gradient(90deg,var(--accent),#7dd3fc); color:#042028; border:none}
+
+    .settings{display:flex; gap:10px; align-items:center; margin-bottom:8px}
+    label{font-size:13px; color:var(--muted)}
+    select,input[type=range]{background:transparent; color:inherit}
+
+    footer.info{grid-column:1/-1; text-align:center; color:var(--muted); font-size:12px; margin-top:6px}
+
+    /* responsive */
+    @media (max-width:820px){
+      .container{grid-template-columns:1fr;}
+      .panel{order:2}
+    }
+
+    /* little animations */
+    .pulse{animation:pulse 1.2s infinite}
+    @keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.02)}100%{transform:scale(1)}}
+
+    /* Accessibility focus */
+    .cell:focus{outline:3px solid rgba(6,182,212,0.14); outline-offset:2px}
+  </style>
+</head>
+<body>
+  <div class="container" role="application" aria-label="Tic Tac Toe single player">
+    <header>
+      <div style="flex:1">
+        <h1>Tic Tac Toe — Single Player</h1>
+        <p class="lead">Play against a perfect AI (Minimax). Choose difficulty to let the AI make mistakes if you want a friendlier match.</p>
+      </div>
+      <div style="display:flex; gap:10px; align-items:center">
+        <button class="btn" id="undoBtn" title="Undo last move">Undo</button>
+        <button class="btn" id="restartBtn">Restart</button>
+      </div>
+    </header>
+
+    <section class="board-wrap">
+      <div style="position:relative;">
+        <div id="board" class="board" role="grid" aria-label="tic tac toe grid" tabindex="0"></div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="score">
+        <div class="badge">You <span id="playerMark">X</span></div>
+        <div class="badge">AI <span id="aiMark">O</span></div>
+        <div style="flex:1"></div>
+      </div>
+
+      <div style="display:flex; gap:8px; margin-bottom:12px">
+        <div class="badge">Wins: <strong id="playerWins" style="margin-left:8px">0</strong></div>
+        <div class="badge">Ties: <strong id="ties" style="margin-left:8px">0</strong></div>
+        <div class="badge">AI: <strong id="aiWins" style="margin-left:8px">0</strong></div>
+      </div>
+
+      <div class="settings">
+        <label for="firstMove">Who starts:</label>
+        <select id="firstMove" aria-label="Who starts">
+          <option value="player">You</option>
+          <option value="ai">AI</option>
+          <option value="random">Random</option>
+        </select>
+      </div>
+
+      <div class="settings">
+        <label for="difficulty">Difficulty:</label>
+        <select id="difficulty" aria-label="AI difficulty">
+          <option value="perfect">Perfect (unbeatable)</option>
+          <option value="hard">Hard</option>
+          <option value="medium">Medium</option>
+          <option value="easy">Easy</option>
+        </select>
+      </div>
+
+      <div style="margin-top:8px">
+        <button class="btn primary" id="newGame">New Game</button>
+      </div>
+
+      <div style="margin-top:12px; color:var(--muted); font-size:13px">
+        <strong>How it works:</strong> The AI uses the Minimax algorithm for perfect play. Lower difficulties add randomness so the AI can deliberately make weaker moves.
+      </div>
+    </aside>
+
+    <footer class="info">Tip: you can use keyboard to navigate the board after focusing it — arrow keys to move, Enter/Space to mark.</footer>
+  </div>
+
+  <script>
+    // --- Game state & DOM refs ---
+    const boardEl = document.getElementById('board');
+    const restartBtn = document.getElementById('restartBtn');
+    const newGameBtn = document.getElementById('newGame');
+    const undoBtn = document.getElementById('undoBtn');
+    const playerWinsEl = document.getElementById('playerWins');
+    const aiWinsEl = document.getElementById('aiWins');
+    const tiesEl = document.getElementById('ties');
+    const firstMoveSel = document.getElementById('firstMove');
+    const diffSel = document.getElementById('difficulty');
+    const playerMarkEl = document.getElementById('playerMark');
+    const aiMarkEl = document.getElementById('aiMark');
+
+    let board = Array(9).fill(null); // null | 'X' | 'O'
+    let history = [];
+    let player = 'X';
+    let ai = 'O';
+    let currentTurn = 'X';
+    let running = true;
+    let scores = {player:0, ai:0, ties:0};
+
+    // winning combos
+    const wins = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+
+    // create cells
+    function createBoard(){
+      boardEl.innerHTML = '';
+      for(let i=0;i<9;i++){
+        const cell = document.createElement('button');
+        cell.className = 'cell';
+        cell.setAttribute('role','gridcell');
+        cell.setAttribute('aria-label',`cell ${i+1}`);
+        cell.dataset.index = i;
+        cell.tabIndex = 0;
+        cell.addEventListener('click', onCellClick);
+        cell.addEventListener('keydown', onCellKeydown);
+        boardEl.appendChild(cell);
+      }
+    }
+
+    function onCellClick(e){
+      const idx = Number(e.currentTarget.dataset.index);
+      playerMove(idx);
+    }
+
+    // keyboard navigation and activation
+    let focused = 0;
+    boardEl.addEventListener('keydown', (e)=>{
+      const key = e.key;
+      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)){
+        e.preventDefault();
+        const row = Math.floor(focused/3), col = focused%3;
+        if(key==='ArrowLeft') focused = row*3 + ((col+2)%3);
+        if(key==='ArrowRight') focused = row*3 + ((col+1)%3);
+        if(key==='ArrowUp') focused = ((row+2)%3)*3 + col;
+        if(key==='ArrowDown') focused = ((row+1)%3)*3 + col;
+        boardEl.children[focused].focus();
+      }
+      if(key==='Enter' || key===' '){
+        e.preventDefault();
+        boardEl.children[focused].click();
+      }
+    });
+
+    function onCellKeydown(e){
+      focused = Number(e.currentTarget.dataset.index);
+    }
+
+    function playerMove(idx){
+      if(!running) return;
+      if(board[idx]) return;
+      if(currentTurn !== player) return;
+
+      makeMove(idx, player);
+      if(!running) return;
+      // AI turn
+      setTimeout(()=> aiTurn(), 300);
+    }
+
+    function makeMove(idx, mark, record=true){
+      board[idx] = mark;
+      const cell = boardEl.children[idx];
+      cell.textContent = mark;
+      cell.classList.add(mark==='X' ? 'mark-x' : 'mark-o');
+      cell.classList.add('disabled');
+      if(record) history.push({idx, mark});
+
+      const result = checkGame(board);
+      if(result) endGame(result);
+      else {
+        currentTurn = (currentTurn==='X') ? 'O' : 'X';
+      }
+    }
+
+    function aiTurn(){
+      if(!running) return;
+      if(currentTurn !== ai) return;
+      const difficulty = diffSel.value;
+      let move;
+      if(difficulty === 'perfect') move = findBestMove(board, ai);
+      else if(difficulty === 'hard') move = maybeWeakMove(0.15);
+      else if(difficulty === 'medium') move = maybeWeakMove(0.35);
+      else move = maybeWeakMove(0.6);
+
+      makeMove(move, ai);
+    }
+
+    function maybeWeakMove(chance){
+      // with `chance` probability, pick random legal move; otherwise pick optimal
+      const empties = board.map((v,i)=>v?null:i).filter(v=>v!==null);
+      if(Math.random() < chance){
+        return empties[Math.floor(Math.random()*empties.length)];
+      }
+      return findBestMove(board, ai);
+    }
+
+    function checkGame(bd){
+      for(const combo of wins){
+        const [a,b,c] = combo;
+        if(bd[a] && bd[a] === bd[b] && bd[a] === bd[c]){
+          return {winner: bd[a], combo};
+        }
+      }
+      if(bd.every(Boolean)) return {winner: null}; // tie
+      return null; // ongoing
+    }
+
+    function endGame(result){
+      running = false;
+      const {winner, combo} = result;
+      if(winner){
+        highlightWin(combo);
+        if(winner === player){ scores.player++; playerWinsEl.textContent = scores.player; flashMessage('You win!', 'win') }
+        else { scores.ai++; aiWinsEl.textContent = scores.ai; flashMessage('AI wins', 'lose') }
+      } else {
+        scores.ties++; tiesEl.textContent = scores.ties; flashMessage('Tie', 'tie')
+      }
+      // disable remaining empty cells visually
+      for(let i=0;i<9;i++) if(!board[i]) boardEl.children[i].classList.add('disabled');
+    }
+
+    function highlightWin(combo){
+      combo.forEach(i => boardEl.children[i].style.boxShadow = '0 0 0 3px rgba(99,102,241,0.12) inset, 0 10px 30px rgba(2,6,23,0.6)');
+    }
+
+    function flashMessage(text, type){
+      const el = document.createElement('div');
+      el.textContent = text;
+      el.style.position = 'fixed';
+      el.style.left='50%'; el.style.transform='translateX(-50%)';
+      el.style.bottom='38px'; el.style.padding='12px 16px'; el.style.borderRadius='10px';
+      el.style.zIndex=9999; el.style.fontWeight=700; el.style.letterSpacing='0.2px';
+      el.style.background = (type==='win') ? 'linear-gradient(90deg,#bbf7d0,#86efac)' : (type==='lose') ? 'linear-gradient(90deg,#fecaca,#fca5a5)' : 'linear-gradient(90deg,#e2e8f0,#c7d2fe)';
+      el.style.color='#06281e'; document.body.appendChild(el);
+      setTimeout(()=>{ el.style.opacity=0; el.remove()}, 1200);
+    }
+
+    // --- Minimax algorithm (perfect AI) ---
+    function findBestMove(bd, aiMark){
+      const human = player === 'X' ? 'O' : 'X';
+      // If board empty, prefer center
+      if(bd.every(v=>v===null)) return 4;
+
+      let bestScore = -Infinity; let move = null;
+      for(let i=0;i<9;i++){
+        if(!bd[i]){
+          bd[i] = aiMark;
+          const score = minimax(bd, 0, false, aiMark, human);
+          bd[i] = null;
+          if(score > bestScore){ bestScore = score; move = i }
+        }
+      }
+      return move;
+    }
+
+    function minimax(bd, depth, isMax, aiMark, human){
+      const res = checkGame(bd);
+      if(res){
+        if(res.winner === aiMark) return 10 - depth;
+        if(res.winner === human) return depth - 10;
+        return 0; // tie
+      }
+
+      if(isMax){
+        let best = -Infinity;
+        for(let i=0;i<9;i++){
+          if(!bd[i]){
+            bd[i] = aiMark;
+            const score = minimax(bd, depth+1, false, aiMark, human);
+            bd[i] = null;
+            best = Math.max(best, score);
+          }
+        }
+        return best;
+      } else {
+        let best = Infinity;
+        for(let i=0;i<9;i++){
+          if(!bd[i]){
+            bd[i] = human;
+            const score = minimax(bd, depth+1, true, aiMark, human);
+            bd[i] = null;
+            best = Math.min(best, score);
+          }
+        }
+        return best;
+      }
+    }
+
+    // --- Controls ---
+    function newGame(){
+      board = Array(9).fill(null); history = []; running = true; currentTurn = 'X';
+      for(let i=0;i<9;i++){ boardEl.children[i].textContent=''; boardEl.children[i].className='cell'; boardEl.children[i].style.boxShadow=''; }
+      const fm = firstMoveSel.value;
+      if(fm === 'player') { currentTurn = player }
+      else if(fm === 'ai') currentTurn = ai;
+      else currentTurn = Math.random() < 0.5 ? player : ai;
+
+      // if AI starts, let it play
+      if(currentTurn === ai) setTimeout(()=> aiTurn(), 350);
+    }
+
+    restartBtn.addEventListener('click', ()=>{
+      scores = {player:0,ai:0,ties:0}; playerWinsEl.textContent='0'; aiWinsEl.textContent='0'; tiesEl.textContent='0'; newGame();
+    });
+
+    newGameBtn.addEventListener('click', ()=>newGame());
+
+    undoBtn.addEventListener('click', ()=>{
+      if(history.length===0) return;
+      // undo last two moves (player+ai) if possible, otherwise one
+      if(!running) return; // cannot undo after finished
+      const last = history.pop(); board[last.idx] = null; const c = boardEl.children[last.idx]; c.textContent=''; c.className='cell';
+      // if history has another (opponent) we also pop
+      if(history.length && history[history.length-1].mark !== last.mark){
+        const last2 = history.pop(); board[last2.idx] = null; const c2 = boardEl.children[last2.idx]; c2.textContent=''; c2.className='cell';
+      }
+      currentTurn = player;
+    });
+
+    // initial setup
+    createBoard();
+    newGame();
+
+    // allow swapping marks (optional) - simple toggle on middle badge click
+    playerMarkEl.addEventListener('click', ()=>{
+      // swap
+      [player, ai] = [ai, player];
+      playerMarkEl.textContent = player; aiMarkEl.textContent = ai;
+      newGame();
+    });
+
+    // accessibility: focus board on load
+    setTimeout(()=> boardEl.focus(), 200);
+
+    // expose for debugging
+    window._t3 = {board, newGame, makeMove, findBestMove};
+  </script>
+</body>
+</html>
